@@ -26,6 +26,20 @@ public class PlaybackService extends Service {
 
     private static PlaybackService running;
 
+    static boolean isRunning() {
+        return running != null;
+    }
+
+    /** Stop Rust playback, release media resources, clear notifications, and end the process. */
+    static void shutdown(Context c) {
+        Bridge.onClosing();
+        Player.get(c).release();
+        c.stopService(new Intent(c, PlaybackService.class));
+        NotificationManager nm = c.getSystemService(NotificationManager.class);
+        if (nm != null) nm.cancelAll();
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     /** Bring the service and notification in line with the player. */
     static void sync(Context c) {
         Player p = Player.get(c);
@@ -120,15 +134,11 @@ public class PlaybackService extends Service {
         return b.build();
     }
 
-    /** Swiped away from Recents. With this service running some systems (HyperOS) keep
-     *  the activity, so this ends the app here: the music stops with it. */
+    /** Swiped away from Recents: stop Rust playback, clear notification, and kill process. */
     @Override
     public void onTaskRemoved(Intent rootIntent) {
-        Player.get(this).release();
         stopForeground(STOP_FOREGROUND_REMOVE);
-        getSystemService(NotificationManager.class).cancelAll();
-        stopSelf();
-        android.os.Process.killProcess(android.os.Process.myPid());
+        shutdown(this);
     }
 
     @Override

@@ -46,10 +46,13 @@
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden"
             android:label="Sign in to YouTube Music" />
 
+        <!-- stopWithTask="false" ensures Android calls onTaskRemoved() when swiped
+             from Recents instead of silently stopping the service while Rust audio
+             and the NativeActivity process keep running. -->
         <service
             android:name=".PlaybackService"
             android:exported="false"
-            android:stopWithTask="true"
+            android:stopWithTask="false"
             android:foregroundServiceType="mediaPlayback" />
 
         <provider

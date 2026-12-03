@@ -1,7 +1,6 @@
 package io.github.lukitazr.ytmrs;
 
 import android.app.NativeActivity;
-import android.app.NotificationManager;
 import android.content.Intent;
 import android.graphics.Insets;
 import android.os.Bundle;
@@ -84,14 +83,11 @@ public class MainActivity extends NativeActivity {
     protected void onDestroy() {
         Bridge.detach(this);
         super.onDestroy();
-        if (isFinishing()) {
+        if (isFinishing() || !PlaybackService.isRunning()) {
             // The app was closed for good (swiped away from Recents, or Back with nowhere
-            // left to go). Stop playback in Rust before ending the process.
-            Bridge.onClosing();
-            Player.get(this).release();
-            stopService(new Intent(this, PlaybackService.class));
-            getSystemService(NotificationManager.class).cancelAll();
-            android.os.Process.killProcess(android.os.Process.myPid());
+            // left to go). Stop playback in Rust before ending the process so reopening
+            // never hits a stale NativeActivity/winit event loop.
+            PlaybackService.shutdown(this);
         }
     }
 }
