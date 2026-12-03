@@ -184,7 +184,13 @@ final class Player {
                 .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
                 .putString(MediaMetadata.METADATA_KEY_ALBUM, album);
         if (durationMs > 0) m.putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs);
-        if (art != null) m.putBitmap(MediaMetadata.METADATA_KEY_ART, art);
+        if (art != null) {
+            m.putBitmap(MediaMetadata.METADATA_KEY_ART, art);
+            // Lock screens and OEM AoD/Peek displays (e.g. Motorola) commonly read
+            // ALBUM_ART or DISPLAY_ICON rather than METADATA_KEY_ART.
+            m.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, art);
+            m.putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, art);
+        }
         session.setMetadata(m.build());
     }
 
@@ -218,6 +224,7 @@ final class Player {
             } catch (Exception e) {
                 Log.w(TAG, "cover art: " + e);
             }
+            if (b != null) b = capBitmap(b, 384);
             Bitmap loaded = b;
             main.post(() -> {
                 // Another song's art may have been asked for meanwhile.
@@ -227,6 +234,15 @@ final class Player {
                 PlaybackService.sync(ctx);
             });
         });
+    }
+
+    private static Bitmap capBitmap(Bitmap src, int maxDim) {
+        int w = src.getWidth(), h = src.getHeight();
+        if (w <= maxDim && h <= maxDim) return src;
+        float scale = (float) maxDim / Math.max(w, h);
+        int nw = Math.max(1, Math.round(w * scale));
+        int nh = Math.max(1, Math.round(h * scale));
+        return Bitmap.createScaledBitmap(src, nw, nh, true);
     }
 
     /** The app is closing: the system forgets the player. */
