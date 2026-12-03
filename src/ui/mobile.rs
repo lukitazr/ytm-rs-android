@@ -414,8 +414,17 @@ pub(super) fn pace(app: &App, ctx: &egui::Context) -> bool {
         return false;
     }
     if app.playing() || app.buffering {
+        let playing = app.playing();
         let lyrics = app.np_open && app.np_tab == NpTab::Lyrics && !app.no_lyrics();
-        let ms = if lyrics || widgets::equalizer_shown(ctx) { 33 } else { 500 };
+        let animated_np = app.np_open && playing && app.anim_bg && !app.flat_bg;
+        let animated_page = !app.np_open && playing && app.anim_bg && !app.flat_bg && shell::pages_bg_moves(app.look());
+        let ms = if lyrics || widgets::equalizer_shown(ctx) || animated_np {
+            33
+        } else if animated_page {
+            66
+        } else {
+            500
+        };
         ctx.request_repaint_after(std::time::Duration::from_millis(ms));
     }
     true
@@ -479,8 +488,6 @@ pub(super) fn hidden_setting(title: &str) -> bool {
         crate::tr!("settings-proxy"),
         crate::tr!("settings-song-notifications"),
         crate::tr!("settings-animated-covers"),
-        crate::tr!("settings-animated-background"),
-        crate::tr!("settings-pulse-with-the-music"),
         crate::tr!("settings-frosted-glass"),
         crate::tr!("settings-zoom"),
         crate::tr!("settings-logarithmic-volume"),
@@ -600,7 +607,7 @@ pub(super) fn lyric_style(s: &'static crate::preset::LyricStyle) -> &'static cra
     let key = s as *const crate::preset::LyricStyle as usize;
     let mut guard = CACHE.lock().unwrap();
     let map = guard.get_or_insert_with(Default::default);
-    *map.entry(key).or_insert_with(|| {
+    map.entry(key).or_insert_with(|| {
         let mut copy = s.clone();
         for list in [&mut copy.past, &mut copy.upcoming, &mut copy.past_line_synced, &mut copy.upcoming_line_synced] {
             for v in list.iter_mut() {

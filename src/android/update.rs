@@ -405,8 +405,8 @@ async fn download_apk(label: &str, apk_url: &str) -> anyhow::Result<PathBuf> {
     while let Some(chunk) = resp.chunk().await? {
         file.write_all(&chunk)?;
         downloaded += chunk.len() as u64;
-        if total > 0 {
-            let pct = ((downloaded.saturating_mul(100)) / total).min(100) as u8;
+        if let Some(pct) = downloaded.saturating_mul(100).checked_div(total) {
+            let pct = pct.min(100) as u8;
             if pct != last_pct {
                 last_pct = pct;
                 let mut g = inner().lock().unwrap();
@@ -527,7 +527,7 @@ fn draw_banner(ctx: &egui::Context, state: &State) {
                                     if ui.button(egui::RichText::new("×").color(theme::text_dim())).clicked() {
                                         dismiss = Some(remote_key.clone());
                                     }
-                                    if action_button(ui, &crate::tr!("android-update-now")).clicked() {
+                                    if action_button(ui, crate::tr!("android-update-now")).clicked() {
                                         start_dl = Some((label.clone(), apk_url.clone(), remote_key.clone()));
                                     }
                                 }
@@ -536,7 +536,7 @@ fn draw_banner(ctx: &egui::Context, state: &State) {
                                     if ui.button(egui::RichText::new("×").color(theme::text_dim())).clicked() {
                                         dismiss = Some(String::new());
                                     }
-                                    if action_button(ui, &crate::tr!("android-update-install")).clicked() {
+                                    if action_button(ui, crate::tr!("android-update-install")).clicked() {
                                         install_label = Some(label.clone());
                                     }
                                 }
@@ -549,7 +549,7 @@ fn draw_banner(ctx: &egui::Context, state: &State) {
                                     if ui.button(egui::RichText::new("×").color(theme::text_dim())).clicked() {
                                         dismiss = Some(remote_key.clone());
                                     }
-                                    if action_button(ui, &crate::tr!("android-update-retry")).clicked() {
+                                    if action_button(ui, crate::tr!("android-update-retry")).clicked() {
                                         start_dl = Some((label.clone(), apk_url.clone(), remote_key.clone()));
                                     }
                                 }
@@ -641,7 +641,7 @@ fn draw_permission_popup(ctx: &egui::Context) {
                     );
                     ui.add_space(16.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if action_button(ui, &crate::tr!("android-install-perm-open")).clicked() {
+                        if action_button(ui, crate::tr!("android-install-perm-open")).clicked() {
                             open_settings = true;
                         }
                         ui.add_space(8.0);

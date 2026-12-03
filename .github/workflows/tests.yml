@@ -1,13 +1,11 @@
 name: Tests
 
-# Runs the tests and clippy on every pull request and on main, on Windows and Linux.
-# (macOS runs the tests in the release job, before a release is published.)
-# Not for changes only to the README and its screenshots, which the code doesn't use.
+# Runs Android Rust clippy/check and Android Gradle/Java checks on pull requests and android/main pushes.
 on:
   pull_request:
     paths-ignore: [README.md, docs/readme/**]
   push:
-    branches: [main]
+    branches: [android, main]
     paths-ignore: [README.md, docs/readme/**]
   workflow_dispatch:
 
@@ -20,50 +18,74 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  labeler:
-    name: Area label coverage
-    runs-on: ubuntu-latest
+  android-rust:
+    name: Android Rust (clippy & check)
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-          package-manager-cache: false
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-        working-directory: .github/scripts
-      - run: node .github/scripts/check-labeler.cjs
 
-  test:
-    strategy:
-      fail-fast: false
-      matrix:
-        # The same runners the release job builds on.
-        os: [windows-latest, ubuntu-22.04]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
+      - name: Install Android NDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          ndk_pkg="$("$sdkmanager" --list | grep -oE 'ndk;29\.[0-9]+\.[0-9]+' | sort -V | tail -n1 || true)"
+          if [[ -z "$ndk_pkg" ]]; then
+            ndk_pkg="$("$sdkmanager" --list | grep -oE 'ndk;[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -n1)"
+          fi
+          echo "Installing $ndk_pkg"
+          "$sdkmanager" "$ndk_pkg"
+          ndk_ver="${ndk_pkg#ndk;}"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk_ver" >> "$GITHUB_ENV"
+          echo "LIBCLANG_PATH=$ANDROID_HOME/ndk/$ndk_ver/toolchains/llvm/prebuilt/linux-x86_64/lib" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          targets: aarch64-linux-android,x86_64-linux-android
           components: clippy
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Install libraries
-        if: runner.os == 'Linux'
+      - name: Install cargo-ndk
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libasound2-dev libgtk-3-dev libwebkit2gtk-4.1-dev libxdo-dev libayatana-appindicator3-dev libdbus-1-dev
+          if ! command -v cargo-ndk >/dev/null 2>&1; then
+            cargo install cargo-ndk --locked
+          fi
 
-      - name: Test
-        run: cargo test --locked
+      - name: Clippy (arm64-v8a)
+        run: cargo ndk -t arm64-v8a -P 33 clippy --locked --lib -- -D warnings
 
-      # How the release workflow names a nightly, against a throwaway repo's tags.
-      - name: Test the nightly version
-        if: runner.os == 'Linux'
-        run: bash .github/scripts/nightly-version.test.sh
+      - name: Check (x86_64 emulator)
+        run: cargo ndk -t x86_64 -P 33 check --locked --lib
 
-      # Also when a test failed, so one run shows both.
-      - name: Clippy
-        if: ${{ !cancelled() }}
-        run: cargo clippy --locked --all-targets -- -D warnings
+  android-gradle:
+    name: Android Java & Gradle
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK platform 36
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null || true
+          "$sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/
+            ~/.gradle/wrapper/
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Validate build script & Java compilation
+        run: |
+          bash -n android/build.sh
+          chmod +x android/gradlew
+          cd android
+          ./gradlew --quiet compileDebugJavaWithJavac

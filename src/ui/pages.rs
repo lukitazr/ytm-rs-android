@@ -1464,13 +1464,23 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
     if scrim > 0.002 {
         super::shell::picture_wash(ui.painter(), hero, egui::CornerRadius::same(14), 14.0, egui::Rangef::new(base.y - 210.0, base.y - 110.0), 0.0, scrim);
     }
-    ui.painter().text(base - vec2(0.0, 44.0), Align2::LEFT_BOTTOM, &a.name, theme::bold(super::mobile::title_size(ui.ctx(), 58.0)), Color32::WHITE);
+    let name_w = (hero.width() - 56.0).max(120.0);
+    let name_g = widgets::galley_wrapped(
+        ui,
+        &a.name,
+        theme::bold(super::mobile::title_size(ui.ctx(), 58.0)),
+        Color32::WHITE,
+        name_w,
+        2,
+    );
+    let name_bottom = base.y - if a.subscribers.is_some() { 44.0 } else { 18.0 };
+    ui.painter().galley(pos2(base.x, name_bottom - name_g.size().y), name_g, Color32::WHITE);
     if let Some(s) = a.subscribers {
         ui.painter().text(base - vec2(0.0, 18.0), Align2::LEFT_BOTTOM, crate::tr!("status-subscribers", count = s, shown = crate::i18n::decimal(&compact(s))), theme::regular(14.0), theme::text_dim());
     }
     ui.add_space(18.0);
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 10.0;
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
         play_pill(ui, acts, &Target::Artist(id.to_owned()), &header_tracks, &app.find, &app.page);
         if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() && !header_tracks.is_empty() {
             acts.push(Action::Shuffle(header_tracks.clone()));
@@ -1489,13 +1499,20 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
     if !top.is_empty() {
         ui.add_space(26.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(if uploaded { crate::tr!("nav-songs") } else { crate::tr!("nav-top-songs") }).font(theme::bold(24.0)).color(theme::text()));
+            ui.set_max_width(ui.available_width());
+            let heading = if uploaded { crate::tr!("nav-songs") } else { crate::tr!("nav-top-songs") };
+            let title_size = if super::mobile::phone(ui.ctx()) { 21.0 } else { 24.0 };
             if let Some(pl) = &a.top_playlist {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if pill(ui, crate::tr!("nav-show-all"), None, false).clicked() {
                         acts.push(Action::Open(Target::Playlist(pl.clone())));
                     }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(RichText::new(heading).font(theme::bold(title_size)).color(theme::text())).wrap());
+                    });
                 });
+            } else {
+                ui.add(egui::Label::new(RichText::new(heading).font(theme::bold(title_size)).color(theme::text())).wrap());
             }
         });
         ui.add_space(12.0);
@@ -1559,8 +1576,8 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
         // The shelf's songs as one queue: the cards only play one each.
         let songs: Vec<Track> = library.iter().filter_map(|c| if let Target::Song(t) = &c.target { Some(t.clone()) } else { None }).collect();
         if !songs.is_empty() {
-            ui.push_id(("a-lib-play", id), |ui| ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
+            ui.push_id(("a-lib-play", id), |ui| ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
                 if pill(ui, crate::tr!("ui-play"), Some(icon::PLAY), false).clicked() {
                     acts.push(Action::Play(songs.clone(), 0));
                 }
@@ -3085,7 +3102,7 @@ fn settings_themes(app: &mut App, ui: &mut Ui) {
                     // Custom starts from the colour showing now (before light pages deepen
                     // it, or it would be deepened twice).
                     let options = [AccentSource::Theme, AccentSource::System, AccentSource::File, AccentSource::Custom(app.base_accent())];
-                    for o in options.into_iter().filter(|o| has_system || *o != AccentSource::System) {
+                    for o in options.into_iter().filter(|o| (has_system || *o != AccentSource::System) && (!cfg!(target_os = "android") || *o != AccentSource::File)) {
                         let selected = std::mem::discriminant(&o) == std::mem::discriminant(&current);
                         if option_row(ui, o.label(), selected).clicked() {
                             pick = (!selected).then_some(o);
@@ -3150,6 +3167,11 @@ fn settings_themes(app: &mut App, ui: &mut Ui) {
 
 /// Settings › Appearance: the background, the window and the type.
 fn settings_appearance(app: &mut App, ui: &mut Ui) {
+    #[cfg(target_os = "android")]
+    {
+        settings_themes(app, ui);
+        ui.add_space(16.0);
+    }
     settings_section(ui, tr!("settings-appearance"), None, None, |ui| {
         setting_row(ui, tr!("settings-always-show-seek-knob"), Some(tr!("settings-always-show-seek-knob-desc")), |ui| {
             toggle(ui, &mut app.seek_knob_always, tr!("settings-always-show-seek-knob"));
