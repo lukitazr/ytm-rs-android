@@ -346,7 +346,8 @@ fn body(app: &mut App, ui: &mut Ui, now: f64) {
     // it. A music video keeps its own: it's the only way from its song back to the video.
     // A song standing in for a liked video is that video's too, as a music video is.
     let songs_only = app.play_songs && !app.show_video && track.stands_for.is_none();
-    if look.now_playing.show_video_switch && !app.jam.active() && (track.has_video() || (!songs_only && (app.playing_as().is_some() || app.song_video().is_some()))) {
+    let show_switch = !super::mobile::phone(ui.ctx()) || !super::mobile::np_panel_shown(app);
+    if show_switch && look.now_playing.show_video_switch && !app.jam.active() && (track.has_video() || (!songs_only && (app.playing_as().is_some() || app.song_video().is_some()))) {
         song_video_switch(app, ui, header);
     }
     // Its actions (like, download, share…) are for what's heard: a song version

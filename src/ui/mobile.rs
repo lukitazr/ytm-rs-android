@@ -337,6 +337,10 @@ pub(super) fn np_cover(app: &mut App, ui: &mut Ui, col: Rect, track: &crate::mod
     true
 }
 
+pub(super) fn np_panel_shown(app: &App) -> bool {
+    matches!(app.np_tab, NpTab::UpNext | NpTab::Related | NpTab::Comments) || (app.np_tab == NpTab::Lyrics && !app.no_lyrics())
+}
+
 /// While Lyrics, Up next, Related or Comments fill now playing, the song stays in sight in
 /// its header, between the close button and the menu: a small cover, the title and artists,
 /// and the heart.
@@ -344,7 +348,7 @@ pub(super) fn np_header(app: &mut App, ui: &mut Ui, header: Rect, track: &crate:
     if !phone(ui.ctx()) {
         return;
     }
-    let panel = matches!(app.np_tab, NpTab::UpNext | NpTab::Related | NpTab::Comments) || (app.np_tab == NpTab::Lyrics && !app.no_lyrics());
+    let panel = np_panel_shown(app);
     let v = theme::anim_bool(ui.ctx(), "np-header-song", panel, 0.25);
     if v <= 0.0 {
         return;
