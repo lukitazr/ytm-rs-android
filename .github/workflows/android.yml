@@ -78,6 +78,26 @@ jobs:
             cargo install cargo-ndk --locked
           fi
 
+      - name: Configure release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_B64" && -n "$STORE_PASS" && -n "$KEY_ALIAS" && -n "$KEY_PASS" ]]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/release.keystore
+            cat > android/keystore.properties <<EOF
+          storeFile=../release.keystore
+          storePassword=$STORE_PASS
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+            echo "Configured release signing keystore from secrets."
+          else
+            echo "Release keystore secrets not set; using shared debug keystore."
+          fi
+
       - name: Build Android APK
         run: |
           chmod +x android/build.sh android/gradlew

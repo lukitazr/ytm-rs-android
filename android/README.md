@@ -47,7 +47,9 @@ connected, set `ANDROID_SERIAL` for `--install`.
 
 The app's version is `version.properties`; releases are tagged `android-v<versionName>`.
 Release builds are signed with the key `keystore.properties` names (`storeFile`,
-`storePassword`, `keyAlias`, `keyPassword`; not in git), or with the debug key without it.
+`storePassword`, `keyAlias`, `keyPassword`; not in git), or with the shared `debug.keystore`
+without it. In GitHub Actions, set `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`,
+`ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` to sign release builds with your private key.
 
 ## Limits
 
