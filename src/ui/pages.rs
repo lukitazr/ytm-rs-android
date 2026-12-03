@@ -46,8 +46,9 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     if let Some(y) = super::dev_var("YTM_SCROLL").and_then(|v| v.parse::<f32>().ok()) {
         area = area.vertical_scroll_offset(y);
     }
+    let page_max_w = (ui.available_width() - 20.0).max(0.0);
     let out = area.show(ui, |ui| {
-        ui.set_max_width((ui.available_width() - 20.0).max(0.0));
+        ui.set_max_width(page_max_w);
         ui.add_space(if super::mobile::phone(ui.ctx()) { 0.0 } else { 18.0 * (1.0 - t) } + insets[0]);
         match &page {
             Page::Home => home(app, ui, now),
