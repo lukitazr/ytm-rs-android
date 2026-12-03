@@ -600,7 +600,7 @@ pub(super) fn lyric_style(s: &'static crate::preset::LyricStyle) -> &'static cra
     let key = s as *const crate::preset::LyricStyle as usize;
     let mut guard = CACHE.lock().unwrap();
     let map = guard.get_or_insert_with(Default::default);
-    *map.entry(key).or_insert_with(|| {
+    map.entry(key).or_insert_with(|| {
         let mut copy = s.clone();
         for list in [&mut copy.past, &mut copy.upcoming, &mut copy.past_line_synced, &mut copy.upcoming_line_synced] {
             for v in list.iter_mut() {
