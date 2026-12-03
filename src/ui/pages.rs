@@ -46,7 +46,8 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     if let Some(y) = super::dev_var("YTM_SCROLL").and_then(|v| v.parse::<f32>().ok()) {
         area = area.vertical_scroll_offset(y);
     }
-    let page_max_w = (ui.available_width() - 20.0).max(0.0);
+    let right_pad = if super::mobile::phone(ui.ctx()) { 16.0 } else { 20.0 };
+    let page_max_w = (ui.available_width() - right_pad).max(0.0);
     let out = area.show(ui, |ui| {
         ui.set_max_width(page_max_w);
         ui.add_space(if super::mobile::phone(ui.ctx()) { 0.0 } else { 18.0 * (1.0 - t) } + insets[0]);
@@ -1518,7 +1519,7 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
         ui.painter().text(base - vec2(0.0, 18.0), Align2::LEFT_BOTTOM, crate::tr!("status-subscribers", count = s, shown = crate::i18n::decimal(&compact(s))), theme::regular(14.0), theme::text_dim());
     }
     ui.add_space(18.0);
-    ui.horizontal_wrapped(|ui| {
+    ui.allocate_ui_with_layout(vec2(w, 38.0), egui::Layout::left_to_right(egui::Align::TOP).with_main_wrap(true), |ui| {
         ui.spacing_mut().item_spacing = vec2(10.0, 8.0);
         play_pill(ui, acts, &Target::Artist(id.to_owned()), &header_tracks, &app.find, &app.page);
         if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked() && !header_tracks.is_empty() {
@@ -1530,29 +1531,25 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
             }
         // Greyed out while a subscribe or unsubscribe runs: a click then wouldn't count.
         if a.channel_id.is_some()
-            && ui.add_enabled_ui(!subscribing, |ui| pill(ui, if a.subscribed { crate::tr!("ui-subscribed") } else { crate::tr!("ui-subscribe") }, None, false)).inner.clicked()
+            && widgets::pill_enabled(ui, !subscribing, if a.subscribed { crate::tr!("ui-subscribed") } else { crate::tr!("ui-subscribe") }, None, false).clicked()
         {
             acts.push(Action::Subscribe(!a.subscribed));
         }
     });
     if !top.is_empty() {
         ui.add_space(26.0);
-        ui.horizontal(|ui| {
-            ui.set_max_width(ui.available_width());
-            let heading = if uploaded { crate::tr!("nav-songs") } else { crate::tr!("nav-top-songs") };
-            let title_size = if super::mobile::phone(ui.ctx()) { 21.0 } else { 24.0 };
+        let heading = if uploaded { crate::tr!("nav-songs") } else { crate::tr!("nav-top-songs") };
+        let title_size = if super::mobile::phone(ui.ctx()) { 21.0 } else { 24.0 };
+        ui.allocate_ui_with_layout(vec2(w, 38.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(pl) = &a.top_playlist {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if pill(ui, crate::tr!("nav-show-all"), None, false).clicked() {
-                        acts.push(Action::Open(Target::Playlist(pl.clone())));
-                    }
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        ui.add(egui::Label::new(RichText::new(heading).font(theme::bold(title_size)).color(theme::text())).wrap());
-                    });
-                });
-            } else {
-                ui.add(egui::Label::new(RichText::new(heading).font(theme::bold(title_size)).color(theme::text())).wrap());
+                if pill(ui, crate::tr!("nav-show-all"), None, false).clicked() {
+                    acts.push(Action::Open(Target::Playlist(pl.clone())));
+                }
+                ui.add_space(10.0);
             }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(RichText::new(heading).font(theme::bold(title_size)).color(theme::text())).wrap());
+            });
         });
         ui.add_space(12.0);
         let plays_col = top.iter().take(5).any(|t| t.plays.is_some());
@@ -1631,7 +1628,7 @@ fn artist(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
     if let Some(d) = a.description.as_deref().filter(|d| !d.trim().is_empty()) {
         shelf_header(ui, crate::tr!("settings-about"), None, None, None);
         let trimmed = d.trim();
-        let g = widgets::galley_wrapped(ui, trimmed, theme::regular(14.5), theme::text_dim(), ui.available_width().min(820.0), 8);
+        let g = widgets::galley_wrapped(ui, trimmed, theme::regular(14.5), theme::text_dim(), w.min(820.0), 8);
         let resp = ui.label(g.clone());
         if widgets::is_elided(&g, trimmed) {
             resp.on_hover_text(trimmed);
