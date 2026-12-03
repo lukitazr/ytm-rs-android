@@ -560,7 +560,12 @@ pub fn contrast(bg: Color32) -> Color32 {
 
 /// Rounded pill button. `primary` = white with dark text (YouTube Music's Play button).
 pub fn pill(ui: &mut Ui, label: &str, glyph: Option<char>, primary: bool) -> Response {
-    pill_button(ui, label, glyph, primary, true, None).0
+    pill_button(ui, true, label, glyph, primary, true, None).0
+}
+
+/// Like [`pill`], without opening a nested `Ui` (so it wraps inside `horizontal_wrapped`).
+pub fn pill_enabled(ui: &mut Ui, enabled: bool, label: &str, glyph: Option<char>, primary: bool) -> Response {
+    pill_button(ui, enabled, label, glyph, primary, true, None).0
 }
 
 /// How wide `pill` draws this label, for centering a row of them.
@@ -570,27 +575,32 @@ pub fn pill_width(ui: &Ui, label: &str, glyph: Option<char>) -> f32 {
 }
 
 pub(super) fn unlike_pill(ui: &mut Ui, label: &str, wide: bool, target: egui::Id) -> bool {
-    pill_button(ui, label, Some(icon::HEART), false, wide, Some(target)).1
+    pill_button(ui, true, label, Some(icon::HEART), false, wide, Some(target)).1
 }
 
-fn pill_button(ui: &mut Ui, label: &str, glyph: Option<char>, primary: bool, labelled: bool, unlike: Option<egui::Id>) -> (Response, bool) {
+fn pill_button(ui: &mut Ui, enabled: bool, label: &str, glyph: Option<char>, primary: bool, labelled: bool, unlike: Option<egui::Id>) -> (Response, bool) {
     // Laid out once; the colour is given when it's painted.
     let text = galley(ui, label, theme::semibold(14.0), Color32::PLACEHOLDER, f32::INFINITY);
     let icon_w = if glyph.is_some() { 24.0 } else { 0.0 };
     let width = if labelled { pill_width(ui, label, glyph) } else { 38.0 };
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, 38.0), Sense::click());
-    let resp = named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let (rect, resp) = ui.allocate_exact_size(vec2(width, 38.0), if enabled { Sense::click() } else { Sense::hover() });
+    let resp = named(resp, label);
+    let resp = if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp };
     let gesture = unlike.map(|target| super::ratings::like_gesture(ui, &resp, target, true, None));
-    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), super::mobile::hover(resp.hovered()), 0.15);
+    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), enabled && super::mobile::hover(resp.hovered()), 0.15);
     let c = &crate::preset::active().app.controls;
     let accent = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);
-    let (fill, fg) = if primary && c.accent_primary {
+    let (mut fill, mut fg) = if primary && c.accent_primary {
         (theme::lerp_color(accent, Color32::WHITE, 0.12 * h), theme::on_fill(accent))
     } else if primary {
         if theme::light() { (theme::lerp_color(theme::text(), Color32::BLACK, h), Color32::WHITE) } else { (theme::lerp_color(Color32::from_gray(240), Color32::WHITE, h), Color32::from_gray(12)) }
     } else {
         (theme::glass(c.button_fill + c.button_hover * h), theme::text())
     };
+    if !enabled {
+        fill = fill.linear_multiply(0.45);
+        fg = fg.linear_multiply(0.45);
+    }
     let r = rect.shrink(if resp.is_pointer_button_down_on() { (1.0 - c.press_scale) * 10.0 } else { 0.0 });
     if let Some([y, blur, a]) = c.shadow {
         soft_shadow(ui, r.translate(vec2(0.0, y)), 19.0, blur, a);
@@ -1621,7 +1631,7 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     let (rating, show_rating, dimmed) = super::ratings::row(ui, t, o.liked, hovered && like_on_hover);
     let rating = rating.filter(|r| show_rating && (*r != SongRating::Indifferent || like_on_hover));
     let opacity = if dimmed { 0.58 } else { 1.0 };
-    let dur_w = 52.0;
+    let dur_w = if t.duration.is_some() || o.queue_remove.is_some() { 52.0 } else { 0.0 };
     let rating_w = if show_rating { 28.0 } else { 0.0 };
     // Picking: the cover (left 54 px) plays, the rest of the row picks.
     let hit_left = if o.pick && o.number.is_none() { rect.left() + 54.0 } else { rect.left() };
@@ -1840,7 +1850,7 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     // Hidden at rest in some themes, not gone: it's there on hover, and right click opens the same menu.
     let more_id = base.id.with("more");
     let open_id = more_id.with("open");
-    if !rl.hover_menu || hovered || ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false)) {
+    if !rl.hover_menu || cfg!(target_os = "android") || hovered || ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false)) {
         let more = more_button(ui, more_rect, more_id, crate::tr!("ui-song-options"));
         menu_popup(&more).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| song_menu(ui, t, None, o.liked, o.remove, acts));
         if rl.hover_menu {
@@ -2106,6 +2116,7 @@ pub fn h_scroll<R>(ui: &mut Ui, id: &str, nudge: i32, count: usize, item_width: 
     use egui::scroll_area::{DragScroll, ScrollSource};
     let mut area = egui::ScrollArea::horizontal()
         .id_salt(sid)
+        .max_width(ui.available_width())
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .scroll_source(ScrollSource { drag: DragScroll::Never, ..ScrollSource::default() });
     let size_id = sid.with("size");
