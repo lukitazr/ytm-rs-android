@@ -3085,7 +3085,7 @@ fn settings_themes(app: &mut App, ui: &mut Ui) {
                     // Custom starts from the colour showing now (before light pages deepen
                     // it, or it would be deepened twice).
                     let options = [AccentSource::Theme, AccentSource::System, AccentSource::File, AccentSource::Custom(app.base_accent())];
-                    for o in options.into_iter().filter(|o| has_system || *o != AccentSource::System) {
+                    for o in options.into_iter().filter(|o| (has_system || *o != AccentSource::System) && (!cfg!(target_os = "android") || *o != AccentSource::File)) {
                         let selected = std::mem::discriminant(&o) == std::mem::discriminant(&current);
                         if option_row(ui, o.label(), selected).clicked() {
                             pick = (!selected).then_some(o);
@@ -3150,6 +3150,11 @@ fn settings_themes(app: &mut App, ui: &mut Ui) {
 
 /// Settings › Appearance: the background, the window and the type.
 fn settings_appearance(app: &mut App, ui: &mut Ui) {
+    #[cfg(target_os = "android")]
+    {
+        settings_themes(app, ui);
+        ui.add_space(16.0);
+    }
     settings_section(ui, tr!("settings-appearance"), None, None, |ui| {
         setting_row(ui, tr!("settings-always-show-seek-knob"), Some(tr!("settings-always-show-seek-knob-desc")), |ui| {
             toggle(ui, &mut app.seek_knob_always, tr!("settings-always-show-seek-knob"));

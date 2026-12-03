@@ -645,7 +645,7 @@ fn np_content(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::T
     let narrow = !portrait && !wide;
     let corner = wide && layout == Layout::Corner;
     let fs_corner = wide && app.fullscreen && cs.fullscreen.is_some_and(|f| f.corner_layout);
-    let lyrics_only = narrow || corner || fs_corner || layout == Layout::LyricsOnly;
+    let lyrics_only = narrow || corner || fs_corner || layout == Layout::LyricsOnly || super::mobile::phone(ui.ctx());
     // reCover: the backdrop cover sits on the left, so the lyrics take the right side.
     let beside_cover = wide && layout == Layout::LyricsOnly && look.background.fullbleed(app.fullscreen);
     let centered = portrait || (lyrics_only && !beside_cover);
@@ -2456,37 +2456,41 @@ fn lyric_options(app: &mut App, ui: &mut Ui) {
     let Some(shown) = app.lyric_prefs.choose(&id, set) else { return };
     let n = available.len();
     let mut pick = None;
-    // One row, the source shown on it; the others open beside the menu.
-    // With only one, the row says so in its tip, so the label stays short.
-    let tip = (n == 1).then(|| crate::tr!("player-only-lyrics-source"));
-    submenu_row(ui, crate::tr!("player-lyrics-source"), shown.name(), Some(sync_color(shown.sync())), tip, n > 1, |ui| {
-        widgets::menu_body(ui, 300.0);
-        for p in &available {
-            if source_row(ui, p.name(), p.sync(), *p == shown) {
-                pick = Some(*p);
-                ui.close();
+    if !cfg!(target_os = "android") {
+        // One row, the source shown on it; the others open beside the menu.
+        // With only one, the row says so in its tip, so the label stays short.
+        let tip = (n == 1).then(|| crate::tr!("player-only-lyrics-source"));
+        submenu_row(ui, crate::tr!("player-lyrics-source"), shown.name(), Some(sync_color(shown.sync())), tip, n > 1, |ui| {
+            widgets::menu_body(ui, 300.0);
+            for p in &available {
+                if source_row(ui, p.name(), p.sync(), *p == shown) {
+                    pick = Some(*p);
+                    ui.close();
+                }
             }
-        }
-    });
+        });
+    }
     let name = crate::i18n::lyrics_name(&app.lyric_prefs.target);
     let tip = crate::tr!("player-translation-language", language = name.as_ref());
     switch_row(ui, &tip, &mut app.show_trans);
     switch_row(ui, crate::tr!("settings-romanization"), &mut app.show_roman);
-    // This song's timing for the shown source: ‹ +0.0s ›
-    let off = app.lyric_prefs.song_offset(&id, shown);
-    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
-    ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, crate::tr!("player-timing"), theme::regular(14.0), theme::text());
-    let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
-    sub.spacing_mut().item_spacing.x = 2.0;
-    if mini_icon(&mut sub, icon::CHEVRON_RIGHT, crate::tr!("player-lyrics-later"), true).clicked() {
-        app.lyric_prefs.set_song_offset(&id, shown, off + 0.1);
-    }
-    let label = format!("{off:+.1}s").replace("+0.0", "0.0");
-    if mini_text(&mut sub, &label, false, crate::tr!("player-timing-reset")).double_clicked() {
-        app.lyric_prefs.set_song_offset(&id, shown, 0.0);
-    }
-    if mini_icon(&mut sub, icon::CHEVRON_LEFT, crate::tr!("player-lyrics-earlier"), true).clicked() {
-        app.lyric_prefs.set_song_offset(&id, shown, off - 0.1);
+    if !cfg!(target_os = "android") {
+        // This song's timing for the shown source: ‹ +0.0s ›
+        let off = app.lyric_prefs.song_offset(&id, shown);
+        let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
+        ui.painter().text(pos2(row.left() + 12.0, row.center().y), egui::Align2::LEFT_CENTER, crate::tr!("player-timing"), theme::regular(14.0), theme::text());
+        let mut sub = ui.new_child(egui::UiBuilder::new().max_rect(row.shrink2(vec2(8.0, 0.0))).layout(egui::Layout::right_to_left(egui::Align::Center)));
+        sub.spacing_mut().item_spacing.x = 2.0;
+        if mini_icon(&mut sub, icon::CHEVRON_RIGHT, crate::tr!("player-lyrics-later"), true).clicked() {
+            app.lyric_prefs.set_song_offset(&id, shown, off + 0.1);
+        }
+        let label = format!("{off:+.1}s").replace("+0.0", "0.0");
+        if mini_text(&mut sub, &label, false, crate::tr!("player-timing-reset")).double_clicked() {
+            app.lyric_prefs.set_song_offset(&id, shown, 0.0);
+        }
+        if mini_icon(&mut sub, icon::CHEVRON_LEFT, crate::tr!("player-lyrics-earlier"), true).clicked() {
+            app.lyric_prefs.set_song_offset(&id, shown, off - 0.1);
+        }
     }
     if let Some(p) = pick.filter(|p| *p != shown) {
         app.lyric_prefs.pick(&id, set, p);
