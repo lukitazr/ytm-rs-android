@@ -178,16 +178,20 @@ fn offline(app: &mut App, ui: &mut Ui) {
     });
     ui.add_space(20.0);
     let (retry, downloads) = (crate::tr!("ui-try-again"), LibTab::Downloads.label());
+    let show_downloads = !cfg!(target_os = "android");
     let gap = 8.0 + ui.spacing().item_spacing.x;
-    let row = widgets::pill_width(ui, retry, None) + gap + widgets::pill_width(ui, downloads, Some(icon::DOWNLOAD));
+    let row = widgets::pill_width(ui, retry, None)
+        + if show_downloads { gap + widgets::pill_width(ui, downloads, Some(icon::DOWNLOAD)) } else { 0.0 };
     let bottom = ui.horizontal(|ui| {
         ui.add_space(((ui.available_width() - row) / 2.0).max(0.0));
         if pill(ui, retry, None, false).clicked() {
             app.refresh();
         }
-        ui.add_space(8.0);
-        if pill(ui, downloads, Some(icon::DOWNLOAD), false).clicked() {
-            app.go(Page::Library(LibTab::Downloads));
+        if show_downloads {
+            ui.add_space(8.0);
+            if pill(ui, downloads, Some(icon::DOWNLOAD), false).clicked() {
+                app.go(Page::Library(LibTab::Downloads));
+            }
         }
     }).response.rect.bottom();
     if (bottom - top - height).abs() > 0.5 {
